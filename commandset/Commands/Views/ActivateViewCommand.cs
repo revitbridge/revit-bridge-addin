@@ -14,20 +14,54 @@ namespace RevitMCPCommandSet.Commands.Views
 
         public override object Execute(JObject parameters, string requestId)
         {
-            JToken token = parameters?["name"];
-            if (token?.Type != JTokenType.String || string.IsNullOrWhiteSpace((string)token))
-                throw new ArgumentException("Give the name of an existing view.");
-            string name = (string)token;
-            return RunInRevit(app => Activate(app, name));
+            JToken nameToken = parameters?["name"];
+            JToken idToken = parameters?["view_id"];
+            string name = nameToken?.Type == JTokenType.String ? (string)nameToken : null;
+            if (idToken == null && !string.IsNullOrWhiteSpace(name))
+                return RunInRevit(app => Activate(app, name, null));
+            if (nameToken == null && idToken?.Type == JTokenType.Integer
+                && long.TryParse(idToken.ToString(), out long id) && id > 0)
+            {
+                // RunInRevit wraps callback exceptions. Report a failed lookup to the caller as an argument error.
+                return RunInRevit(app => Activate(app, null, id))
+                    ?? throw new ArgumentException($"View id {id} was not found or cannot be opened.");
+            }
+            throw new ArgumentException("Give exactly one of name (a non-empty string) or view_id (a positive integer).");
         }
 
-        private static JObject Activate(UIApplication app, string name)
+        private static JObject Activate(UIApplication app, string name, long? viewId)
         {
             UIDocument uiDoc = app.ActiveUIDocument ?? throw new InvalidOperationException("No active document.");
             Document doc = uiDoc.Document;
             if (doc.IsModifiable || doc.IsReadOnly)
                 throw new InvalidOperationException("Finish the active edit or read-only operation before switching views.");
 
+            View target = viewId.HasValue ? FindById(doc, viewId.Value) : FindByName(doc, name);
+            if (target == null)
+                return null;
+            if (uiDoc.ActiveView?.Id != target.Id)
+                uiDoc.ActiveView = target;
+            View active = uiDoc.ActiveView;
+            if (active?.Id != target.Id)
+                throw new InvalidOperationException($"Revit did not activate '{name ?? target.Name}'.");
+            return new JObject
+            {
+                ["view_id"] = active.Id.GetValue(),
+                ["view_name"] = active.Name,
+                ["view_type"] = active.ViewType.ToString()
+            };
+        }
+
+        private static View FindById(Document doc, long id)
+        {
+            ElementId elementId;
+            try { elementId = ElementIdCompat.FromLong(id); }
+            catch (OverflowException) { return null; } // Pre-2024 ElementId can only represent Int32.
+            return doc.GetElement(elementId) is View view && CanOpen(view) ? view : null;
+        }
+
+        private static View FindByName(Document doc, string name)
+        {
             // Sheets can share a name. Let Revit filter both name parameters before
             // materializing candidates, then compare the public view name itself.
             using var byView = NameFilter(BuiltInParameter.VIEW_NAME, name);
@@ -46,18 +80,7 @@ namespace RevitMCPCommandSet.Commands.Views
             if (matches.Count > 1)
                 throw new ArgumentException($"Several views are named '{name}'. Matching views: {Describe(matches)}");
 
-            View target = matches[0];
-            if (uiDoc.ActiveView?.Id != target.Id)
-                uiDoc.ActiveView = target;
-            View active = uiDoc.ActiveView;
-            if (active?.Id != target.Id)
-                throw new InvalidOperationException($"Revit did not activate '{name}'.");
-            return new JObject
-            {
-                ["view_id"] = active.Id.GetValue(),
-                ["view_name"] = active.Name,
-                ["view_type"] = active.ViewType.ToString()
-            };
+            return matches[0];
         }
 
         private static ElementParameterFilter NameFilter(BuiltInParameter parameter, string name)

@@ -96,7 +96,7 @@ namespace Autodesk.Revit.DB
 {
     public enum ViewType
     {
-        FloorPlan, DrawingSheet, Internal, ProjectBrowser, SystemBrowser, Undefined
+        FloorPlan, CeilingPlan, DrawingSheet, Internal, ProjectBrowser, SystemBrowser, Undefined
     }
     public enum BuiltInParameter
     {
@@ -132,12 +132,12 @@ namespace Autodesk.Revit.DB
     public class Document
     {
         public bool IsModifiable, IsReadOnly;
-        public List<View> Views = new();
+        public List<Element> Elements = new();
         public int ElementReads;
         public Element GetElement(ElementId id)
         {
             ElementReads++;
-            return Views.SingleOrDefault(v => v.Id == id);
+            return Elements.SingleOrDefault(e => e.Id == id);
         }
         public Action<ImageExportOptions> ExportImage;
     }
@@ -193,9 +193,13 @@ namespace Autodesk.Revit.DB
         private IEnumerable<Element> rows;
         public FilteredElementCollector(Document d)
         {
-            rows = d.Views;
+            rows = d.Elements;
         }
-        public FilteredElementCollector OfClass(Type t) => this;
+        public FilteredElementCollector OfClass(Type t)
+        {
+            rows = rows.Where(t.IsInstanceOfType);
+            return this;
+        }
         public FilteredElementCollector WherePasses(LogicalOrFilter f)
         {
             rows = rows.Cast<View>().Where(v => v.Name.Equals(f.Match, StringComparison.OrdinalIgnoreCase));

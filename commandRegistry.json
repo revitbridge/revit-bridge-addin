@@ -356,7 +356,7 @@
       "assemblyPath": "RevitMCPCommandSet/{VERSION}/RevitMCPCommandSet.dll",
       "enabled": true,
       "supportedRevitVersions": [],
-      "description": "Activate an existing view by name",
+      "description": "Activate an existing view by unique name or view ID",
       "developer": {
         "name": "revitbridge",
         "email": "",

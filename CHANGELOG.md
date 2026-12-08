@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.0 (2026-12-08)
+
+- `activate_view_in_revit` now accepts a positive integer `view_id`. When a name matches several views, callers can use an ID from the existing error message to open the intended view. `get_bridge_capabilities` reports `features.activate_view_by_id` as true when the command is listed.
+
 ## 0.6.0 (2026-11-27)
 
 One ribbon button with a panel replaces the switch and Settings buttons, commits no longer stop at Revit's failure dialog, the add-in lists model items and reads the selection, activates and exports views for a host, and the local TCP service reads a request of any size up to 16 MB whole. Install over 0.5.0: the configuration only gains optional keys. In remote mode your own command sets and solidified tools stay off after the update until **Allow my tools** is ticked; a local install behaves as before. The changes of this release were checked in a real Revit 2026 only; the other years are built by the same code.

@@ -145,7 +145,7 @@
     },
     {
       "commandName": "activate_view_in_revit",
-      "description": "Activate an existing view by name",
+      "description": "Activate an existing view by unique name or view ID",
       "assemblyPath": "RevitMCPCommandSet.dll"
     },
     {
