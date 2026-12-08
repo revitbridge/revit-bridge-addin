@@ -20,7 +20,8 @@ namespace RevitMCPCommandSet.Commands.Views
             if (idToken == null && !string.IsNullOrWhiteSpace(name))
                 return RunInRevit(app => Activate(app, name, null));
             if (nameToken == null && idToken?.Type == JTokenType.Integer
-                && long.TryParse(idToken.ToString(), out long id) && id > 0)
+                && long.TryParse(idToken.ToString(), System.Globalization.NumberStyles.None,
+                    System.Globalization.CultureInfo.InvariantCulture, out long id) && id > 0)
             {
                 // RunInRevit wraps callback exceptions. Report a failed lookup to the caller as an argument error.
                 return RunInRevit(app => Activate(app, null, id))
