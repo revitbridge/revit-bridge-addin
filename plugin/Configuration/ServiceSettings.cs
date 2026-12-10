@@ -26,6 +26,7 @@ namespace revit_mcp_plugin.Configuration
         private string _deviceId = "";
         private string _token = "";
         private bool? _confirmEachRun;
+        private string _confirmEachRunSetBy;
         private bool _allowRemoteCodeExecution;
         private bool? _localTools;
         private bool _autoStart;
@@ -113,6 +114,13 @@ namespace revit_mcp_plugin.Configuration
         // Json.NET leaves an inherited default absent when another setting is saved.
         public bool ShouldSerializeConfirmEachRun() => _confirmEachRun.HasValue;
         public bool ShouldConfirmEachRun(bool remote) => _confirmEachRun ?? remote;
+
+        [JsonProperty("confirmEachRunSetBy", NullValueHandling = NullValueHandling.Ignore)]
+        public string ConfirmEachRunSetBy
+        {
+            get => _confirmEachRunSetBy;
+            set { _confirmEachRunSetBy = value; Touch("confirmEachRunSetBy"); }
+        }
 
         /// <summary>
         /// <para>是否允许远程下发的代码执行类高危方法（send_code_to_revit /
@@ -313,6 +321,7 @@ namespace revit_mcp_plugin.Configuration
                         case "deviceid": result.DeviceId = ReadAs<string>(value); break;
                         case "token": result.Token = ReadAs<string>(value); break;
                         case "confirmeachrun": result.ConfirmEachRun = ReadAs<bool>(value); break;
+                        case "confirmeachrunsetby": result.ConfirmEachRunSetBy = ReadAs<string>(value); break;
                         case "allowremotecodeexecution": result.AllowRemoteCodeExecution = ReadAs<bool>(value); break;
                         case "localtools": result.LocalTools = ReadAs<bool?>(value); break;
                         case "autostart": result.AutoStart = ReadAs<bool>(value); break;

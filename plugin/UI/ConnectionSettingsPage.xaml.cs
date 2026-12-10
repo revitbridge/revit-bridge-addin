@@ -245,7 +245,11 @@ namespace revit_mcp_plugin.UI
                 {
                     s.Mode = mode;
                     s.Port = port;
-                    if (_confirmationEdited) s.ConfirmEachRun = confirmEachRun;
+                    if (_confirmationEdited)
+                    {
+                        s.ConfirmEachRun = confirmEachRun;
+                        s.ConfirmEachRunSetBy = "user";
+                    }
                 });
                 _confirmationEdited = false;
                 BridgeController.SettingsChanged();

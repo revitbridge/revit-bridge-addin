@@ -133,7 +133,8 @@ namespace Autodesk.Revit.DB
     public class Document
     {
         public string Title, PathName;
-        public bool IsModifiable, IsReadOnly;
+        public virtual bool IsModifiable { get; set; }
+        public bool IsReadOnly;
         public List<Element> Elements = new();
         public int ElementReads;
         public Element GetElement(ElementId id)

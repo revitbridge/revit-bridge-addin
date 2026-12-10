@@ -10,7 +10,7 @@ internal static class DocumentChangeChecks
 {
     internal static void Run()
     {
-        var older = new DocumentChangeLog("w", "d", false);
+        var older = new DocumentChangeLog("w", "d", false, new DocumentSequences());
         older.SelectionChanged();
         Check(older.Read(null)["selection_seq"].Type == JTokenType.Null, "pre-2023 selection_seq stays null");
 
@@ -29,7 +29,7 @@ internal static class DocumentChangeChecks
                 "reject non-int64 cursor " + bad);
 
         var a = Model();
-        var b = Model();
+        var b = Model(new ReusedKeyDocument());
         app.Create(a.Document);
         app.Open(b.Document);
         ui.Activate(a);
@@ -47,34 +47,56 @@ internal static class DocumentChangeChecks
         ui.Select();
         Check((long)State()["selection_seq"] == 1 && (long)State()["change_seq"] == 0, "selection alone advances its counter");
 
+        ui.Activate(b);
+        long seedB = (long)State()["change_seq"];
+        ui.Activate(a);
         app.Change(b.Document);
         Check((long)State()["change_seq"] == 0, "editing an inactive document leaves the active log alone");
         ui.Activate(b);
-        var delta = Changes(0);
+        var delta = Changes(seedB);
         var row = (JObject)delta["changes"].Single();
         Check((string)delta["document_id"] != (string)first["document_id"] &&
-            (long)delta["selection_seq"] == 0 && (long)delta["change_seq"] == 1, "same-title documents have independent identities and counters");
-        Check(row.Count == 6 && (long)row["seq"] == 1 && row["added"].Values<long>().SequenceEqual([4294967297]) &&
+            seedB > 0 && (long)delta["selection_seq"] == 0 && (long)delta["change_seq"] == seedB + 1, "same-title documents have independent identities and counters");
+        Check(row.Count == 6 && (long)row["seq"] == seedB + 1 && row["added"].Values<long>().SequenceEqual([4294967297]) &&
             row["modified"].Values<long>().SequenceEqual([42L]) && row["deleted"].Values<long>().SequenceEqual([16L]) &&
             row["transactions"].Values<string>().SequenceEqual(["Edit"]) && !(bool)row["truncated"], "exact event fields and 64-bit IDs");
+        var beforeSaveAs = State();
         b.Document.Title = "Plan";
         b.Document.PathName = "C:/models/Plan.rvt";
+        app.SaveAs(b.Document, RevitAPIEventStatus.Cancelled);
+        app.SaveAs(b.Document, RevitAPIEventStatus.Failed);
+        Check(JToken.DeepEquals(State(), beforeSaveAs), "failed or cancelled Save As preserves the header and cursor");
         app.SaveAs(b.Document);
         Check((string)State()["title"] == "Plan" && (string)State()["path_hash"] ==
             "92f772cc0cdd68e55cae55329494cc170057b614a9afb5f54c386c159b177595", "Save As updates the title and full-path hash");
+        Check((bool)Changes(seedB + 1)["changes"].Single()["truncated"], "successful Save As invalidates the old cursor");
+        app.Save(b.Document);
+        Check((long)State()["change_seq"] == seedB + 2, "ordinary Save keeps the cursor");
         b.Document.IsModifiable = true;
         app.Change(b.Document);
         Check((bool)State()["is_modifiable"], "model state sampled on change");
 
         app.Close(b.Document, RevitAPIEventStatus.Cancelled);
-        Check((long)Changes(0)["changes"].Last["seq"] == 2, "cancelled close preserves history");
+        long cursor = (long)State()["change_seq"];
+        Check(cursor == seedB + 3 && Changes(seedB)["changes"].Count() == 3, "cancelled close preserves history");
         app.Change(b.Document, failIds: true);
         app.Change(b.Document);
-        var recovered = Changes(2);
-        Check((long)recovered["change_seq"] == 4 && (bool)recovered["changes"][0]["truncated"] &&
+        var recovered = Changes(cursor);
+        Check((long)recovered["change_seq"] == cursor + 2 && (bool)recovered["changes"][0]["truncated"] &&
             !(bool)recovered["changes"][1]["truncated"], "unreadable event advances once and subsequent changes are readable");
         app.Close(b.Document, RevitAPIEventStatus.Succeeded);
         Check(Error(() => State(), "No active document."), "successful close clears the active log");
+        var reopened = Model(new ReusedKeyDocument());
+        app.Open(reopened.Document);
+        ui.Activate(reopened);
+        long closedSeq = (long)recovered["change_seq"];
+        var reopenedState = Changes(closedSeq);
+        Check(JToken.DeepEquals(reopenedState["watch_id"], delta["watch_id"]) &&
+            JToken.DeepEquals(reopenedState["document_id"], delta["document_id"]) &&
+            (long)reopenedState["change_seq"] > closedSeq && !(bool)reopenedState["complete"] &&
+            !reopenedState["changes"].Any(), "reused document hash starts past the closed log and rejects its cursor");
+        app.Change(reopened.Document);
+        app.Close(reopened.Document, RevitAPIEventStatus.Succeeded);
         ui.Activate(a);
         Check((long)State()["selection_seq"] == 1, "switching back preserves the selection counter");
         watcher.Dispose();
@@ -87,17 +109,97 @@ internal static class DocumentChangeChecks
             (string)restarted["document_id"] == (string)first["document_id"] && (long)restarted["selection_seq"] == 0,
             "restart seeds the already active document with a fresh watch");
         CheckRing();
+        CheckExternalChanges();
+        CheckEventFailures();
     }
 
-    private static UIDocument Model()
+    private sealed class ReusedKeyDocument : Document
     {
-        var doc = new Document { Title = "Twin", PathName = "" };
+        public override int GetHashCode() => 73426;
+    }
+
+    private static UIDocument Model(Document doc = null)
+    {
+        doc ??= new Document();
+        doc.Title = "Twin";
+        doc.PathName = "";
         return new UIDocument { Document = doc, ActiveView = new View { Document = doc, Id = new(4294967300) } };
+    }
+
+    private static void CheckExternalChanges()
+    {
+        var ui = new UIApplication();
+        using var watcher = new DocumentWatcher(ui);
+        var app = ui.Application;
+        var a = Model();
+        var b = Model();
+        ui.Activate(b);
+        long cursor = (long)watcher.Read(null)["change_seq"];
+        ui.Activate(a);
+        long other = (long)watcher.Read(null)["change_seq"];
+        Action<Document, RevitAPIEventStatus>[] events = [app.ReloadLatest, app.Synchronize, app.LoadFamily, app.OpenLink, app.SaveAs];
+        foreach (var raise in events)
+        {
+            raise(b.Document, RevitAPIEventStatus.Failed);
+            raise(b.Document, RevitAPIEventStatus.Cancelled);
+            raise(b.Document, RevitAPIEventStatus.Succeeded);
+            Check((long)watcher.Read(null)["change_seq"] == other, raise.Method.Name + " targets the event document");
+            ui.Activate(b);
+            var result = watcher.Read(cursor);
+            var entry = result["changes"].Single();
+            Check((bool)result["complete"] && (long)entry["seq"] == ++cursor && (bool)entry["truncated"] &&
+                new[] { "added", "modified", "deleted", "transactions" }.All(k => !entry[k].Any()),
+                raise.Method.Name + " invalidates exactly once, only on success");
+            ui.Activate(a);
+        }
+    }
+
+    private sealed class UnreadableDocument : Document
+    {
+        internal bool FailRead;
+        public override bool IsModifiable
+        {
+            get => FailRead ? throw new InvalidOperationException("document is busy") : base.IsModifiable;
+            set => base.IsModifiable = value;
+        }
+    }
+
+    private static void CheckEventFailures()
+    {
+        var ui = new UIApplication();
+        var doc = new UnreadableDocument();
+        ui.Activate(Model(doc));
+        using var watcher = new DocumentWatcher(ui);
+        var before = watcher.Read(null);
+        ui.Application.Change(null);
+        ui.Select(null);
+        Check(JToken.DeepEquals(watcher.Read(null), before), "events without documents leave the active log alone");
+        doc.FailRead = true;
+        ui.Application.Change(doc);
+        var failed = watcher.Read((long)before["change_seq"]);
+        Check((bool)failed["changes"].Single()["truncated"], "a known document gets an unreadable entry even when IsModifiable throws");
+        doc.FailRead = false;
+        ui.Application.Change(null, failDocument: true);
+        Check(Error(() => watcher.Read(null), "document unavailable"), "an unidentifiable event failure uses the existing command error");
+        ui.Application.Change(doc);
+        Check(!(bool)watcher.Read((long)failed["change_seq"])["changes"].Single()["truncated"],
+            "the next readable event recovers without restarting");
+        var other = Model();
+        ui.Activate(other);
+        var otherState = watcher.Read(null);
+        long prior = (long)failed["change_seq"] + 1;
+        Check((long)otherState["change_seq"] > prior, "a fresh document starts above all live document cursors");
+        doc.FailRead = true;
+        ui.Application.SaveAs(doc);
+        Check(JToken.DeepEquals(otherState, watcher.Read(null)), "an inactive header failure leaves the active document readable");
+        doc.FailRead = false;
+        ui.Activate(Model(doc));
+        Check((bool)watcher.Read(prior)["changes"].Single()["truncated"], "a failed header read invalidates its own document once");
     }
 
     private static void CheckRing()
     {
-        var log = new DocumentChangeLog("w", "d", true);
+        var log = new DocumentChangeLog("w", "d", true, new DocumentSequences());
         long[] ids = Enumerable.Range(0, 2001).Select(i => (long)i).ToArray();
         int copies = 0;
         long Count(long id) { copies++; return id; }
@@ -109,6 +211,18 @@ internal static class DocumentChangeChecks
         var oneList = DocumentChange.Capture(ids, new long[1], new long[1], Array.Empty<string>(), id => id);
         Check(oneList.Truncated && oneList.Added.SequenceEqual(ids[..2000]) && oneList.Modified.Length == 0,
             "oversized first list is cut");
+        DocumentChange Names(IEnumerable<string> names) => DocumentChange.Capture(Array.Empty<long>(), [], [], names, id => id);
+        string maxName = new string('x', 240);
+        var exactNames = Names(Enumerable.Repeat(maxName, 50));
+        Check(!exactNames.Truncated && exactNames.Transactions.SequenceEqual(Enumerable.Repeat(maxName, 50)),
+            "exactly 50 names of 240 characters fit");
+        var many = Names(Enumerable.Range(1, 52).Select(i =>
+            i > 51 ? throw new InvalidOperationException("Enumerated discarded names") : i.ToString()));
+        Check(many.Truncated && many.Transactions.Length == 50 && many.Transactions.Last() == "50",
+            "stops after detecting the first excess transaction name");
+        var longNames = Names([maxName + "!", maxName.Substring(1) + char.ConvertFromUtf32(0x1F600)]);
+        Check(longNames.Truncated && longNames.Transactions.SequenceEqual([maxName, maxName.Substring(1)]),
+            "long names are capped without splitting surrogate pairs");
         log.Append(cut, false);
         Check((bool)log.Read(0)["complete"] && (bool)log.Read(0)["changes"][0]["truncated"], "event truncation is independent of cursor coverage");
         for (int n = 2; n <= 503; n++)

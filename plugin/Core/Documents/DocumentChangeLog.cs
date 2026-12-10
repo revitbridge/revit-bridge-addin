@@ -7,20 +7,35 @@ using Newtonsoft.Json.Linq;
 
 namespace revit_mcp_plugin.Core.Documents
 {
+    // One per watcher. Only the Revit event thread issues sequences.
+    internal sealed class DocumentSequences
+    {
+        private long _highest = -1;
+
+        internal long StartLog() => checked(++_highest);
+
+        internal long Advance(long current)
+        {
+            long next = checked(current + 1);
+            _highest = Math.Max(_highest, next);
+            return next;
+        }
+    }
+
     // Revit writes from its event thread. Socket readers take a consistent snapshot of
     // the header and immutable entries, then serialize outside the lock.
-    internal sealed class DocumentChangeLog(string watchId, string documentId, bool hasSelectionEvent)
+    internal sealed class DocumentChangeLog(string watchId, string documentId, bool hasSelectionEvent, DocumentSequences sequences)
     {
         private const int Capacity = 500;
         private readonly Queue<DocumentChange> _events = new(Capacity);
-        private long _sequence;
+        private long _sequence = sequences.StartLog();
         private long? _selection = hasSelectionEvent ? 0L : null;
         private string _title, _path;
         private Lazy<string> _pathHash;
         private long _view;
         private bool _modifiable;
 
-        internal void SetHeader(string title, string path, long view, bool modifiable)
+        internal void SetHeader(string title, string path, long? view, bool modifiable, bool savedAs = false)
         {
             lock (_events)
             {
@@ -29,7 +44,10 @@ namespace revit_mcp_plugin.Core.Documents
                     _path = path;
                     _pathHash = string.IsNullOrEmpty(path) ? null : new Lazy<string>(() => HashPath(path));
                 }
-                (_title, _view, _modifiable) = (title, view, modifiable);
+                _title = title;
+                if (view.HasValue) _view = view.Value;
+                _modifiable = modifiable;
+                if (savedAs) AppendEntry(DocumentChange.Unreadable());
             }
         }
 
@@ -39,16 +57,21 @@ namespace revit_mcp_plugin.Core.Documents
                 _selection++;
         }
 
-        internal void Append(DocumentChange change, bool modifiable)
+        internal void Append(DocumentChange change, bool? modifiable = null)
         {
             lock (_events)
             {
-                if (_events.Count == Capacity)
-                    _events.Dequeue();
-                change.Sequence = ++_sequence;
-                _events.Enqueue(change);
-                _modifiable = modifiable;
+                AppendEntry(change);
+                if (modifiable.HasValue) _modifiable = modifiable.Value;
             }
+        }
+
+        private void AppendEntry(DocumentChange change)
+        {
+            _sequence = sequences.Advance(_sequence);
+            change.Sequence = _sequence;
+            if (_events.Count == Capacity) _events.Dequeue();
+            _events.Enqueue(change);
         }
 
         internal JObject Read(long? since)
@@ -94,6 +117,8 @@ namespace revit_mcp_plugin.Core.Documents
     internal sealed class DocumentChange
     {
         private const int MaxIds = 2000;
+        private const int MaxNames = 50;
+        private const int MaxNameLength = 240;
 
         [Newtonsoft.Json.JsonProperty("seq")]
         public long Sequence { get; internal set; }
@@ -123,7 +148,19 @@ namespace revit_mcp_plugin.Core.Documents
             change.Added = Copy(added);
             change.Modified = Copy(modified);
             change.Deleted = Copy(deleted);
-            change.Transactions = transactions.ToArray();
+            var names = new List<string>();
+            foreach (string name in transactions)
+            {
+                if (names.Count == MaxNames) { change.Truncated = true; break; }
+                if (name != null && name.Length > MaxNameLength)
+                {
+                    change.Truncated = true;
+                    int length = char.IsHighSurrogate(name[MaxNameLength - 1]) ? MaxNameLength - 1 : MaxNameLength;
+                    names.Add(name.Substring(0, length));
+                }
+                else names.Add(name);
+            }
+            change.Transactions = names.ToArray();
             return change;
         }
 
