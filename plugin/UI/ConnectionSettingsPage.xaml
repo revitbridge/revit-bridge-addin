@@ -109,8 +109,8 @@
                                  Width="100" HorizontalAlignment="Left" Padding="5,3"
                                  ToolTip="TCP port on 127.0.0.1, 1 to 65535. Tell the MCP server the same port (REVIT_BRIDGE_PORT)."/>
                     </Grid>
-                    <CheckBox x:Name="ConfirmEachRunCheckBox" IsChecked="True"
-                              Content="Ask before each ad-hoc code run (recommended)"
+                    <CheckBox x:Name="ConfirmEachRunCheckBox" Click="Confirmation_Click"
+                              Content="Ask before each ad-hoc code run"
                               ToolTip="Shows a Yes/No dialog in Revit before send_code_to_revit requests that the server marks for confirmation. Capability packs never ask."/>
                 </StackPanel>
             </Expander>

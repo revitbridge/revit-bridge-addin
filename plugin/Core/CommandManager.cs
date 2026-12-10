@@ -222,7 +222,15 @@ namespace revit_mcp_plugin.Core
                                 // then one that accepts UIApplication only.
                                 var registryConstructor = type.GetConstructor(new[] { typeof(UIApplication), typeof(ICommandRegistry) });
                                 var constructor = type.GetConstructor(new[] { typeof(UIApplication) });
-                                if (registryConstructor != null)
+                                // Bind native document reads to this bridge lifetime. The delegate
+                                // only reads copied state and never enters the Revit API.
+                                var readConstructor = official ? type.GetConstructor(new[] { typeof(Func<long?, JObject>) }) : null;
+                                if (readConstructor != null)
+                                {
+                                    Func<long?, JObject> read = BridgeController.Watcher.Read;
+                                    command = (IRevitCommand)readConstructor.Invoke(new object[] { read });
+                                }
+                                else if (registryConstructor != null)
                                 {
                                     // A read-only view of the registry the running service answers from:
                                     // right after a reload, and a command cannot register names past the gate.

@@ -2,6 +2,8 @@
 
 ## 0.7.0 (2026-12-08)
 
+- Add `get_document_state`, `get_document_changes` and `features.document_changes`. Clients can track changes to the active document, including undo and redo, and detect when their cursor has fallen outside its 500-event history. Selection changes have a separate counter from Revit 2023 onward.
+- Device confirmation for marked ad-hoc code requests now defaults to off over local TCP and on over remote WebSocket. Updating preserves an explicit `confirmEachRun`, including the previous installer's `true`.
 - `activate_view_in_revit` now accepts a positive integer `view_id`. When a name matches several views, callers can use an ID from the existing error message to open the intended view. `get_bridge_capabilities` reports `features.activate_view_by_id` as true when the command is listed.
 
 ## 0.6.0 (2026-11-27)

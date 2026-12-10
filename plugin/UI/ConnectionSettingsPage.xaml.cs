@@ -20,6 +20,9 @@ namespace revit_mcp_plugin.UI
     /// </summary>
     public partial class ConnectionSettingsPage : Page
     {
+        private ServiceSettings _displaySettings = new ServiceSettings();
+        private bool _confirmationEdited;
+
         public ConnectionSettingsPage()
         {
             InitializeComponent();
@@ -35,7 +38,7 @@ namespace revit_mcp_plugin.UI
                 PortTextBox.Text = s.Port.ToString();
                 WsUrlTextBox.Text = s.WsUrl ?? "";
                 ServerTextBox.Text = GuessServerFromWsUrl(s.WsUrl);
-                ConfirmEachRunCheckBox.IsChecked = s.ConfirmEachRun;
+                _displaySettings = s;
                 ShowDevice(s);
 
                 // Set mode radio
@@ -43,6 +46,7 @@ namespace revit_mcp_plugin.UI
                     StringComparison.OrdinalIgnoreCase);
                 TcpRadio.IsChecked = !isWs;
                 WsRadio.IsChecked = isWs;
+                ConfirmEachRunCheckBox.IsChecked = s.ShouldConfirmEachRun(isWs);
             }
             catch (Exception ex)
             {
@@ -77,7 +81,11 @@ namespace revit_mcp_plugin.UI
 
             // Only the remote mode shows the server and pairing.
             WsPanel.Visibility = WsRadio.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+            if (!_confirmationEdited && ConfirmEachRunCheckBox != null)
+                ConfirmEachRunCheckBox.IsChecked = _displaySettings.ShouldConfirmEachRun(WsRadio.IsChecked == true);
         }
+
+        private void Confirmation_Click(object sender, RoutedEventArgs e) => _confirmationEdited = true;
 
         // ── Pairing ────────────────────────────────────────────────────
 
@@ -233,12 +241,13 @@ namespace revit_mcp_plugin.UI
 
                 // Applied to the settings as they are on disk now, so a change the WebSocket
                 // worker made meanwhile (close 4003) is not overwritten by a stale copy.
-                SettingsStore.UpdateSettings(s =>
+                _displaySettings = SettingsStore.UpdateSettings(s =>
                 {
                     s.Mode = mode;
                     s.Port = port;
-                    s.ConfirmEachRun = confirmEachRun;
+                    if (_confirmationEdited) s.ConfirmEachRun = confirmEachRun;
                 });
+                _confirmationEdited = false;
                 BridgeController.SettingsChanged();
 
                 ShowSaveStatus(BridgeController.IsOn

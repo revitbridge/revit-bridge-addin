@@ -77,6 +77,7 @@
         <Resource Include="Core\Ressources\icon-on-32.png"/>
     </ItemGroup>
     <ItemGroup>
+        <Compile Include="..\commandset\Utils\ElementIdValue.cs" Link="Utils\ElementIdValue.cs"/>
         <PackageReference Include="Newtonsoft.Json" Version="13.0.3"/>
     </ItemGroup>
     <ItemGroup Condition="'$(TargetFramework)' == 'net48'">

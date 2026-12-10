@@ -404,6 +404,32 @@
       }
     },
     {
+      "commandName": "get_document_state",
+      "assemblyPath": "RevitMCPCommandSet/{VERSION}/RevitMCPCommandSet.dll",
+      "enabled": true,
+      "supportedRevitVersions": [],
+      "description": "Read the active document identity, view and change counters",
+      "developer": {
+        "name": "revitbridge",
+        "email": "",
+        "website": "",
+        "organization": "revitbridge"
+      }
+    },
+    {
+      "commandName": "get_document_changes",
+      "assemblyPath": "RevitMCPCommandSet/{VERSION}/RevitMCPCommandSet.dll",
+      "enabled": true,
+      "supportedRevitVersions": [],
+      "description": "Read retained document changes after since_seq",
+      "developer": {
+        "name": "revitbridge",
+        "email": "",
+        "website": "",
+        "organization": "revitbridge"
+      }
+    },
+    {
       "commandName": "get_bridge_capabilities",
       "assemblyPath": "RevitMCPCommandSet/{VERSION}/RevitMCPCommandSet.dll",
       "enabled": true,
@@ -450,7 +476,6 @@
     "wsUrl": "",
     "deviceId": "",
     "token": "",
-    "confirmEachRun": true,
     "allowRemoteCodeExecution": false
   }
 }

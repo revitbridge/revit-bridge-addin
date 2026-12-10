@@ -46,7 +46,7 @@ internal static class Program
         public bool TryGetCommand(string name, out IRevitCommand command)
         {
             command = null;
-            return name is not ("activate_view_in_revit" or "get_selection_state_in_revit");
+            return name is not ("activate_view_in_revit" or "get_selection_state_in_revit" or "get_document_changes");
         }
     }
     static int Main()
@@ -71,6 +71,10 @@ internal static class Program
         Check(methods.Contains("get_selection_state_in_revit") && !registered.Contains("get_selection_state_in_revit")
             && !methods.Contains("trigger_selection_in_revit"), "capabilities reports only the registered selection observer");
         SelectionStateChecks.Run();
+        Check(methods.Contains("get_document_state") && methods.Contains("get_document_changes") &&
+            (bool)reported["features"]["document_changes"] && !(bool)filteredReport["features"]["document_changes"],
+            "document_changes requires both registered commands");
+        DocumentChangeChecks.Run();
         CheckActivation(app, doc, plan);
         CheckExport(app, doc, plan, otherView);
         return errors > 0 ? 1 : 0;

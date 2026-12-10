@@ -61,13 +61,13 @@ namespace Autodesk.Revit.UI
         void Execute(UIApplication app);
         string GetName();
     }
-    public class VendorApp
+    public partial class VendorApp
     {
         public string VersionNumber => "2024";
         public string VersionBuild => "test";
         public string VersionName => "fake";
     }
-    public class UIApplication
+    public partial class UIApplication
     {
         public VendorApp Application = new();
         public UIDocument ActiveUIDocument;
@@ -125,12 +125,14 @@ namespace Autodesk.Revit.DB
     }
     public sealed class View : Element
     {
+        public Document Document;
         public string Name;
         public bool IsTemplate;
         public ViewType ViewType;
     }
     public class Document
     {
+        public string Title, PathName;
         public bool IsModifiable, IsReadOnly;
         public List<Element> Elements = new();
         public int ElementReads;

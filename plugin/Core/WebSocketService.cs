@@ -186,7 +186,7 @@ namespace revit_mcp_plugin.Core
             // Read auth token and code-execution switch (optional; backward compatible).
             _authToken = settings?.Token;
             _allowRemoteCodeExecution = settings?.AllowRemoteCodeExecution ?? false;
-            _confirmEachRun = settings?.ConfirmEachRun ?? true;
+            _confirmEachRun = _runningSettings.ShouldConfirmEachRun(remote: true);
             _startRefusal = configManager.FileUnreadable
                 ? configManager.LoadError + ", so the remote bridge does not start. Repair the file or re-run the installer."
                 : null;

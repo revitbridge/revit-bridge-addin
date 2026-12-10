@@ -761,7 +761,7 @@ param(
         $existingWsUrl = ""
         $existingToken = ""
         $existingDeviceId = ""
-        $existingConfirmEachRun = $true
+        $existingConfirmEachRun = $null
         $existingAllowRemoteCode = $false
         $existingPort = 18080
         $existingLogLevel = "Info"
@@ -784,7 +784,10 @@ param(
                     # not clearly true keeps remote code execution off.
                     $confirmValue = ConvertFrom-SettingFlag $previous.settings.confirmEachRun
                     if ($confirmValue -is [bool]) { $existingConfirmEachRun = $confirmValue }
-                    elseif ($confirmValue -eq "unreadable") { Write-Warning "Ignored the previous confirmEachRun '$($previous.settings.confirmEachRun)' (not true or false); it stays on." }
+                    elseif ($null -ne $previous.settings.PSObject.Properties['confirmEachRun']) {
+                        $existingConfirmEachRun = $true
+                        Write-Warning "The previous confirmEachRun was unreadable; confirmation stays on."
+                    }
                     $remoteCodeValue = ConvertFrom-SettingFlag $previous.settings.allowRemoteCodeExecution
                     if ($remoteCodeValue -is [bool]) { $existingAllowRemoteCode = $remoteCodeValue }
                     elseif ($remoteCodeValue -eq "unreadable") { Write-Warning "Ignored the previous allowRemoteCodeExecution '$($previous.settings.allowRemoteCodeExecution)' (not true or false); it stays off." }
@@ -909,8 +912,10 @@ param(
             wsUrl = $wsUrl
             deviceId = $deviceId
             token = $effectiveToken
-            confirmEachRun = $existingConfirmEachRun
             allowRemoteCodeExecution = $effectiveAllowRemoteCode
+        }
+        if ($null -ne $existingConfirmEachRun) {
+            $settings | Add-Member -NotePropertyName confirmEachRun -NotePropertyValue $existingConfirmEachRun
         }
         foreach ($flag in $carriedFlags.Keys) {
             $settings | Add-Member -NotePropertyName $flag -NotePropertyValue $carriedFlags[$flag]
@@ -1051,7 +1056,11 @@ param(
             } else {
                 Write-Host "TCP endpoint:        127.0.0.1:$existingPort"
             }
-            Write-Host "Confirm each run:    $existingConfirmEachRun"
+            if ($null -ne $existingConfirmEachRun) {
+                Write-Host "Confirm each run:    $existingConfirmEachRun (kept from the previous install)"
+            } else {
+                Write-Host "Confirm each run:    follows the mode ($(if ($effectiveMode -eq 'remote') { 'on' } else { 'off' }))"
+            }
             Write-Host "Remote code allowed: $effectiveAllowRemoteCode"
             if ($carriedFlags.Contains("localTools")) {
                 Write-Host "Allow my tools:      $($carriedFlags['localTools']) (kept from the previous install)"

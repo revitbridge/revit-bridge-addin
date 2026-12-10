@@ -1,6 +1,6 @@
 # revit-bridge-addin
 
-Revit add-in for [revit-bridge](https://github.com/revitbridge/revit-bridge). It exposes a small JSON-RPC surface (34 commands, including dynamic C# execution) that the `revit-bridge` MCP server or a [revit-bridge-web](https://github.com/revitbridge/revit-bridge-web) host drives.
+Revit add-in for [revit-bridge](https://github.com/revitbridge/revit-bridge). It exposes a small JSON-RPC surface (36 commands, including dynamic C# execution) that the `revit-bridge` MCP server or a [revit-bridge-web](https://github.com/revitbridge/revit-bridge-web) host drives.
 
 Revit 2020、2021、2023-2026 插件：本地 TCP 或远程 WebSocket 两种模式，供 `revit-bridge` MCP 服务器或演示宿主调用。每个 Revit 年份单独安装、单独配置、单独配对。
 
@@ -19,7 +19,7 @@ Fork of [mcp-servers-for-revit](https://github.com/mcp-servers-for-revit/mcp-ser
 | 2026 | .NET 8 (also runs on 2026.5, which uses .NET 10) | load-tested on 2026.5 |
 | 2027 | .NET 10 | not supported: the `Release R27` configuration builds, but no package is released and the installer refuses Revit 2027 |
 
-"Load-tested" means the package of that year was installed with the installer and loaded in a real Revit of that year: the add-in started, its settings saved, the bridge answered over TCP, and a snippet compiled and ran. The rows describe each year's last load test. The 0.6.0 changes ran in Revit 2026 only. View activation by ID in 0.7.0 has been checked offline only. A year marked "built, not load-tested" compiles without warnings but has not been run in Revit; use it at your own risk and report what you find. The installer installs the supported years only (2020, 2021, 2023-2026); an installed Revit of another year is left out.
+"Load-tested" means the package of that year was installed with the installer and loaded in a real Revit of that year: the add-in started, its settings saved, the bridge answered over TCP, and a snippet compiled and ran. The rows describe each year's last load test. The 0.6.0 changes ran in Revit 2026 only. View activation by ID, document monitoring and the confirmation defaults in 0.7.0 have been checked offline only. A year marked "built, not load-tested" compiles without warnings but has not been run in Revit; use it at your own risk and report what you find. The installer installs the supported years only (2020, 2021, 2023-2026); an installed Revit of another year is left out.
 
 Every Revit year is its own install: its own folder under `%APPDATA%\Autodesk\Revit\Addins\<year>\`, its own settings, port and log, and - for remote mode - its own pairing. To the bridge server each Revit year is a separate device.
 
@@ -88,12 +88,16 @@ Manual install: unzip the package of your Revit year (`revit-bridge-addin-<tag>-
    - **Local mode**: run the MCP server on the same machine, e.g. `uvx revit-bridge` in Claude Desktop / Claude Code, and `revit-bridge check` to confirm the link. The add-in listens on TCP `127.0.0.1:18080` (JSON-RPC 2.0, loopback only). Each request can be up to 16 MB, and the add-in waits up to 5 seconds for the next segment of an incomplete request.
    - **Remote mode**: the add-in dials `<wsUrl>/<deviceId>` on port 443 (the `wsUrl` the server returned when pairing) and sends `{"type":"auth","device_id":...,"token":...}` as the first message. The site then lists this Revit as online. Revoking the device on the site closes the connection (code 4003); the add-in stops reconnecting and shows "unpaired or revoked" until you pair again.
 
-Ad-hoc code runs ask first: when the server marks a request for confirmation, Revit shows a Yes/No dialog with what is about to run, defaulting to No, and No answers the caller with `declined on device`. Capability packs, probes and reads never prompt. Turn the dialog off with the `confirmEachRun` checkbox if a run is unattended - the server's own confirmation step still applies.
+For ad-hoc code requests marked for confirmation, the Revit dialog defaults to off over local TCP and on over remote WebSocket. When enabled, the dialog shows what will run and defaults to No. Choosing No returns `declined on device`. Change **Ask before each ad-hoc code run** under **Connection → Advanced** and restart the bridge to apply it. An update keeps an explicit `settings.confirmEachRun` in `Commands/commandRegistry.json`, including the `true` written by earlier installers. An absent key follows the transport. The server's own confirmation step still applies.
 
 Two read-only methods let a client find out what it can rely on before anything runs. Neither prompts, opens a transaction, needs an open document or is gated by `allowRemoteCodeExecution`; an older add-in answers both with `-32601 Method not found`.
 
 - `get_bridge_capabilities` (no params) returns the protocol version, add-in version, registered methods, feature flags, the Revit version (`VersionNumber` / `VersionBuild` / `VersionName`), the .NET runtime and `user_tools` (see [Use your own tools](#use-your-own-tools)); `methods` lists the installed command set's methods only.
 - `check_code_in_revit` (`code`, optional `parameters`) compiles a `send_code_to_revit` snippet with the same wrapper, reference whitelist and symbol blacklist without running it, and returns `compiled` plus diagnostics with 1-based user-code line/column (a blacklisted symbol is `RB0001`) and a `fingerprint` of code and environment. It also takes the optional `sources` described below.
+
+When `features.document_changes` is true, poll `get_document_state` with no parameters. It returns `watch_id` (new each time the bridge starts), `document_id` (stable while the document stays open), `title`, `path_hash` (lowercase SHA-256 of the UTF-8 `Document.PathName`, empty when Revit has no disk path), `change_seq`, `selection_seq`, `active_view_id`, `is_modifiable` and `oldest_seq`. Revit events supply the cached values. Each document starts at sequence zero. Selection has its own counter in Revit 2023 and later and is `null` in earlier years.
+
+Keep the watch ID, document ID and sequence with each cached read. If either ID changes, take a new baseline. Otherwise, when the sequence advances, call `get_document_changes` with the previous sequence, for example `{"since_seq": 12}`. The reply adds `complete` and an ascending `changes` array to the same header. Each entry contains `seq`, `added`, `modified`, `deleted`, `transactions` and `truncated`. An empty log has `oldest_seq = change_seq + 1`. A cursor at or above the current sequence returns an empty, complete list. The last 500 events are retained per document, including undo and redo, with up to 2,000 element IDs total per event. Refresh the full baseline if `complete` is false or any entry is truncated. Both commands require an active document.
 
 `activate_view_in_revit` opens a view in the active document. Give exactly one selector, for example `{"name": "Level 1"}` or `{"view_id": 12345}`. If several views share the name, the error lists their types and IDs. When `get_bridge_capabilities` reports `features.activate_view_by_id` as true, retry with the positive integer ID of the intended view. Either form returns `view_id`, `view_name` and `view_type`.
 
@@ -166,7 +170,7 @@ Settings live in `<addin folder>\Commands\commandRegistry.json` under `settings`
 | `wsUrl` | | WebSocket base URL, written by pairing (the server decides it); the add-in connects to `<wsUrl>/<deviceId>` |
 | `deviceId` | `""` | This installation's device id, assigned when a pairing code is redeemed. Empty = not paired |
 | `token` | `""` | Device token from the same reply, sent in the auth handshake. In local mode it is the optional pre-shared token instead; a `token` that is not text (an object or an array) stops the local bridge from starting, with the reason, rather than leave the port open without it |
-| `confirmEachRun` | `true` | Show the Yes/No dialog for ad-hoc code runs the server marks for confirmation |
+| `confirmEachRun` | Local `false`, remote `true` | Show the Yes/No dialog for ad-hoc code runs the server marks for confirmation. An explicit value applies in both modes. |
 | `allowRemoteCodeExecution` | `false` until paired | Remote mode only: allow `send_code_to_revit`, `dry_run_code_in_revit`, `test_addin_command_in_revit`, `capture_view_in_revit` and `manage_solidified_tools`; rejected with an error when `false`. Set by pairing, cleared by unpairing or by the server revoking this device |
 | `localTools` | not set: on in local mode, off in remote mode | **Allow my tools** (see [Use your own tools](#use-your-own-tools)). Written only when you tick or untick it; a value that cannot be read counts as off |
 | `autoStart` | `false` | **Turn the bridge on when Revit starts**; skipped while Revit replays a journal |

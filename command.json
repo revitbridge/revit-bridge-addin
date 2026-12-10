@@ -164,6 +164,16 @@
       "assemblyPath": "RevitMCPCommandSet.dll"
     },
     {
+      "commandName": "get_document_state",
+      "description": "Read the active document identity, view and change counters",
+      "assemblyPath": "RevitMCPCommandSet.dll"
+    },
+    {
+      "commandName": "get_document_changes",
+      "description": "Read retained document changes after since_seq",
+      "assemblyPath": "RevitMCPCommandSet.dll"
+    },
+    {
       "commandName": "get_bridge_capabilities",
       "description": "Report protocol version, methods, features and Revit/runtime versions of this add-in",
       "assemblyPath": "RevitMCPCommandSet.dll"
