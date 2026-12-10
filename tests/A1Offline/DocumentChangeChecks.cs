@@ -168,33 +168,50 @@ internal static class DocumentChangeChecks
     {
         var ui = new UIApplication();
         var doc = new UnreadableDocument();
-        ui.Activate(Model(doc));
+        var active = Model(doc);
+        ui.Activate(active);
         using var watcher = new DocumentWatcher(ui);
         var before = watcher.Read(null);
-        ui.Application.Change(null);
         ui.Select(null);
-        Check(JToken.DeepEquals(watcher.Read(null), before), "events without documents leave the active log alone");
+        Check(JToken.DeepEquals(watcher.Read(null), before), "selection without a document leaves the active log alone");
+        ui.Application.Change(null);
+        var missing = watcher.Read((long)before["change_seq"]);
+        Check((bool)missing["changes"].Single()["truncated"], "change without a document invalidates the active cursor");
         doc.FailRead = true;
         ui.Application.Change(doc);
-        var failed = watcher.Read((long)before["change_seq"]);
+        var failed = watcher.Read((long)missing["change_seq"]);
         Check((bool)failed["changes"].Single()["truncated"], "a known document gets an unreadable entry even when IsModifiable throws");
         doc.FailRead = false;
+
+        var other = Model();
+        ui.Activate(other);
+        long otherCursor = (long)watcher.Read(null)["change_seq"];
+        long cursor = (long)failed["change_seq"];
+        Check(otherCursor > cursor, "a fresh document starts above all live document cursors");
+        ui.Activate(active);
         ui.Application.Change(null, failDocument: true);
         Check(Error(() => watcher.Read(null), "document unavailable"), "an unidentifiable event failure uses the existing command error");
         ui.Application.Change(doc);
-        Check(!(bool)watcher.Read((long)failed["change_seq"])["changes"].Single()["truncated"],
-            "the next readable event recovers without restarting");
-        var other = Model();
+        var recovered = watcher.Read(cursor);
+        long prior = (long)recovered["change_seq"];
+        Check(prior == cursor + 2 && (bool)recovered["changes"][0]["truncated"] && !(bool)recovered["changes"][1]["truncated"],
+            "the active cursor records the unidentified change before the next readable change");
         ui.Activate(other);
+        var otherChanges = watcher.Read(otherCursor);
+        Check((long)otherChanges["change_seq"] == otherCursor + 1 && (bool)otherChanges["changes"].Single()["truncated"],
+            "the unidentified change also advances the inactive document's cursor");
         var otherState = watcher.Read(null);
-        long prior = (long)failed["change_seq"] + 1;
-        Check((long)otherState["change_seq"] > prior, "a fresh document starts above all live document cursors");
         doc.FailRead = true;
         ui.Application.SaveAs(doc);
         Check(JToken.DeepEquals(otherState, watcher.Read(null)), "an inactive header failure leaves the active document readable");
         doc.FailRead = false;
-        ui.Activate(Model(doc));
+        ui.Activate(active);
         Check((bool)watcher.Read(prior)["changes"].Single()["truncated"], "a failed header read invalidates its own document once");
+
+        ui.Application.Change(null, failDocument: true);
+        ui.Activate(other);
+        Check((bool)watcher.Read((long)otherState["change_seq"])["changes"].Single()["truncated"],
+            "view activation preserves the unidentified change when it clears the event error");
     }
 
     private static void CheckRing()

@@ -91,7 +91,7 @@ Manual install: unzip the package of your Revit year (`revit-bridge-addin-<tag>-
 
 For ad-hoc code requests marked for confirmation, the Revit dialog defaults to off over local TCP and on over remote WebSocket. When enabled, the dialog shows what will run and defaults to No. Choosing No returns `declined on device`. The server's own confirmation step still applies.
 
-Earlier installers and settings pages wrote `confirmEachRun: true` even on local installs. When updating a local install that stays local, the installer removes that value once and reports the change. The missing key then follows the transport. To turn confirmation back on, pass `-ConfirmEachRun` or enable **Ask before each ad-hoc code run** under **Connection > Advanced**, save, and restart the bridge. Both controls mark an explicit choice with `confirmEachRunSetBy: "user"`. Updates preserve marked choices, explicit `false` values, and confirmation settings on remote installs.
+On every upgrade of a local install that stays local, the installer removes any unmarked `"confirmEachRun": true`, including a value you set by hand, and reports the change. The missing key then follows the transport default. To keep a hand edit, add `"confirmEachRunSetBy": "user"` beside `"confirmEachRun": true` in the same settings object. Passing `-ConfirmEachRun` during installation also sets the marker, as does enabling **Ask before each ad-hoc code run** under **Connection > Advanced**, saving, and restarting the bridge. Updates preserve marked choices, explicit `false` values, and confirmation settings on remote installs.
 
 Two read-only methods let a client find out what it can rely on before anything runs. Neither prompts, opens a transaction, needs an open document or is gated by `allowRemoteCodeExecution`; an older add-in answers both with `-32601 Method not found`.
 
@@ -183,7 +183,7 @@ Settings live in `<addin folder>\Commands\commandRegistry.json` under `settings`
 | `deviceId` | `""` | This installation's device id, assigned when a pairing code is redeemed. Empty = not paired |
 | `token` | `""` | Device token from the same reply, sent in the auth handshake. In local mode it is the optional pre-shared token instead; a `token` that is not text (an object or an array) stops the local bridge from starting, with the reason, rather than leave the port open without it |
 | `confirmEachRun` | Local `false`, remote `true` | Show the Yes/No dialog for ad-hoc code runs the server marks for confirmation. An explicit value applies in both modes. |
-| `confirmEachRunSetBy` | absent | The value `"user"` records a confirmation choice made in the settings page or with the installer's explicit parameter. |
+| `confirmEachRunSetBy` | absent | The value `"user"` marks an explicit confirmation choice. Add it beside a hand-edited `"confirmEachRun": true` to keep that choice on local upgrades. |
 | `allowRemoteCodeExecution` | `false` until paired | Remote mode only: allow `send_code_to_revit`, `dry_run_code_in_revit`, `test_addin_command_in_revit`, `capture_view_in_revit` and `manage_solidified_tools`; rejected with an error when `false`. Set by pairing, cleared by unpairing or by the server revoking this device |
 | `localTools` | not set: on in local mode, off in remote mode | **Allow my tools** (see [Use your own tools](#use-your-own-tools)). Written only when you tick or untick it; a value that cannot be read counts as off |
 | `autoStart` | `false` | **Turn the bridge on when Revit starts**; skipped while Revit replays a journal |

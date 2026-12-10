@@ -130,6 +130,13 @@ namespace revit_mcp_plugin.Core.Documents
             if (_disposed) return;
             try
             {
+                // The failed event may belong to any tracked document. Record the gap
+                // before the next callback appends a change or clears the error on activation.
+                if (_eventError != null)
+                {
+                    foreach (var log in _documents.Values)
+                        log.Append(DocumentChange.Unreadable());
+                }
                 callback();
                 // An earlier callback could not identify the document or sample the
                 // active header. Recover in API context before serving that header.
@@ -194,7 +201,11 @@ namespace revit_mcp_plugin.Core.Documents
         private void Changed(object sender, DocumentChangedEventArgs e) => Guard(() =>
         {
             var doc = e.GetDocument();
-            if (doc == null) return;
+            if (doc == null)
+            {
+                _active?.Append(DocumentChange.Unreadable());
+                return;
+            }
             var log = For(doc);
             try
             {
