@@ -125,6 +125,12 @@ namespace revit_mcp_plugin.Core.Documents
             return log;
         }
 
+        private void AppendUnreadableToAllDocuments()
+        {
+            foreach (var log in _documents.Values)
+                log.Append(DocumentChange.Unreadable());
+        }
+
         private void Guard(Action callback)
         {
             if (_disposed) return;
@@ -132,11 +138,7 @@ namespace revit_mcp_plugin.Core.Documents
             {
                 // The failed event may belong to any tracked document. Record the gap
                 // before the next callback appends a change or clears the error on activation.
-                if (_eventError != null)
-                {
-                    foreach (var log in _documents.Values)
-                        log.Append(DocumentChange.Unreadable());
-                }
+                if (_eventError != null) AppendUnreadableToAllDocuments();
                 callback();
                 // An earlier callback could not identify the document or sample the
                 // active header. Recover in API context before serving that header.
@@ -203,7 +205,7 @@ namespace revit_mcp_plugin.Core.Documents
             var doc = e.GetDocument();
             if (doc == null)
             {
-                _active?.Append(DocumentChange.Unreadable());
+                AppendUnreadableToAllDocuments();
                 return;
             }
             var log = For(doc);

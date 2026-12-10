@@ -174,12 +174,9 @@ internal static class DocumentChangeChecks
         var before = watcher.Read(null);
         ui.Select(null);
         Check(JToken.DeepEquals(watcher.Read(null), before), "selection without a document leaves the active log alone");
-        ui.Application.Change(null);
-        var missing = watcher.Read((long)before["change_seq"]);
-        Check((bool)missing["changes"].Single()["truncated"], "change without a document invalidates the active cursor");
         doc.FailRead = true;
         ui.Application.Change(doc);
-        var failed = watcher.Read((long)missing["change_seq"]);
+        var failed = watcher.Read((long)before["change_seq"]);
         Check((bool)failed["changes"].Single()["truncated"], "a known document gets an unreadable entry even when IsModifiable throws");
         doc.FailRead = false;
 
@@ -188,7 +185,17 @@ internal static class DocumentChangeChecks
         long otherCursor = (long)watcher.Read(null)["change_seq"];
         long cursor = (long)failed["change_seq"];
         Check(otherCursor > cursor, "a fresh document starts above all live document cursors");
+        ui.Application.Change(null);
+        var activeGap = watcher.Read(otherCursor);
+        Check((long)activeGap["change_seq"] == otherCursor + 1 && (bool)activeGap["changes"].Single()["truncated"],
+            "a null-document change advances the active cursor once with a truncated entry");
         ui.Activate(active);
+        var inactiveGap = watcher.Read(cursor);
+        Check((long)inactiveGap["change_seq"] == cursor + 1 && (bool)inactiveGap["changes"].Single()["truncated"],
+            "the same null-document change advances the inactive cursor once with a truncated entry");
+
+        otherCursor = (long)activeGap["change_seq"];
+        cursor = (long)inactiveGap["change_seq"];
         ui.Application.Change(null, failDocument: true);
         Check(Error(() => watcher.Read(null), "document unavailable"), "an unidentifiable event failure uses the existing command error");
         ui.Application.Change(doc);
