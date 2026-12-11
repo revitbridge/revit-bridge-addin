@@ -46,7 +46,7 @@ internal static class Program
         public bool TryGetCommand(string name, out IRevitCommand command)
         {
             command = null;
-            return name is not ("activate_view_in_revit" or "get_selection_state_in_revit");
+            return name is not ("activate_view_in_revit" or "get_selection_state_in_revit" or "get_document_changes");
         }
     }
     static int Main()
@@ -56,18 +56,25 @@ internal static class Program
         var otherView = new View { Id = new(2), Name = "Other", ViewType = ViewType.FloorPlan };
         var sheet = new View { Id = new(3), Name = "Other", ViewType = ViewType.DrawingSheet };
         var template = new View { Id = new(4), Name = "Plan", IsTemplate = true };
-        doc.Views.AddRange([plan, otherView, sheet, template]);
+        doc.Elements.AddRange([plan, otherView, sheet, template]);
         var app = new UIApplication { ActiveUIDocument = new UIDocument { Document = doc, ActiveView = otherView } };
         var caps = new GetBridgeCapabilitiesCommand(app);
         JObject reported = (JObject)caps.Execute(null, "c");
         var methods = reported["methods"].Values<string>().ToArray();
         Check((int)reported["protocol"] == 2 && methods.Contains("activate_view_in_revit") && methods.Contains("export_view_image_in_revit"), "capabilities protocol and view methods");
         var filtered = new GetBridgeCapabilitiesCommand(app, new Registry());
-        var registered = ((JObject)filtered.Execute(null, "c"))["methods"].Values<string>().ToArray();
+        var filteredReport = (JObject)filtered.Execute(null, "c");
+        var registered = filteredReport["methods"].Values<string>().ToArray();
         Check(!registered.Contains("activate_view_in_revit") && registered.Contains("export_view_image_in_revit"), "capabilities respects registration");
+        Check((bool)reported["features"]["activate_view_by_id"] && !(bool)filteredReport["features"]["activate_view_by_id"],
+            "activate_view_by_id follows activation command registration");
         Check(methods.Contains("get_selection_state_in_revit") && !registered.Contains("get_selection_state_in_revit")
             && !methods.Contains("trigger_selection_in_revit"), "capabilities reports only the registered selection observer");
         SelectionStateChecks.Run();
+        Check(methods.Contains("get_document_state") && methods.Contains("get_document_changes") &&
+            (bool)reported["features"]["document_changes"] && !(bool)filteredReport["features"]["document_changes"],
+            "document_changes requires both registered commands");
+        DocumentChangeChecks.Run();
         CheckActivation(app, doc, plan);
         CheckExport(app, doc, plan, otherView);
         return errors > 0 ? 1 : 0;
@@ -77,21 +84,71 @@ internal static class Program
     {
         var activate = new ActivateViewCommand(app);
         JObject Call(string name) => (JObject)activate.Execute(new JObject { ["name"] = name }, "a");
+        JObject ById(long id) => (JObject)activate.Execute(new JObject { ["view_id"] = id }, "a");
         var response = Call("plan");
         Check(response.Count == 3 && (string)response["view_name"] == "Plan" && (long)response["view_id"] == 1 && (string)response["view_type"] == "FloorPlan" && app.ActiveUIDocument.ActiveView == plan, "activate unique and ignore template");
-        Check(Error(() => Call("Other"), "id 2", "id 3") && app.ActiveUIDocument.ActiveView == plan, "duplicate lists both candidates");
+        Check(Error(() => Call("Other"), "Several views are named 'Other'. Matching views: Other (FloorPlan, id 2), Other (DrawingSheet, id 3)")
+            && app.ActiveUIDocument.ActiveView == plan, "duplicate lists both candidates");
         Check(Error(() => Call("missing"), "Plan", "Other"), "missing name lists candidates");
+
+        // Shares its name and the low 32 bits of its ID with the floor plan.
+        const long ceilingId = 4294967298;
+        var ceiling = new View { Id = new(ceilingId), Name = "Other", ViewType = ViewType.CeilingPlan };
+        doc.Elements.Add(ceiling);
+        var byId = ById(ceilingId);
+        Check(byId.Count == 3 && (long)byId["view_id"] == ceilingId && (string)byId["view_name"] == "Other"
+            && (string)byId["view_type"] == "CeilingPlan" && app.ActiveUIDocument.ActiveView == ceiling, "activate a same-name view by 64-bit ID");
+        Check(JToken.DeepEquals(byId, ById(ceilingId)), "activate the already active view by ID");
+
+        doc.Elements.Add(new Element { Id = new(5) });
+        void CheckUnavailable(long id)
+        {
+            Check(ArgumentMessage(() => ById(id)) == $"View id {id} was not found or cannot be opened."
+                && app.ActiveUIDocument.ActiveView == ceiling, $"unavailable view ID {id} leaves the active view in place");
+        }
+        CheckUnavailable(4); // Template
+        CheckUnavailable(5); // Non-view element
+        CheckUnavailable(long.MaxValue); // Missing
+        foreach (var type in new[] { ViewType.Internal, ViewType.ProjectBrowser, ViewType.SystemBrowser, ViewType.Undefined })
+        {
+            long id = 100 + (int)type;
+            doc.Elements.Add(new View { Id = new(id), Name = type.ToString(), ViewType = type });
+            CheckUnavailable(id);
+        }
+
         doc.IsModifiable = true;
-        Check(Error(() => Call("Plan"), "active edit"), "transaction guard");
+        const string guard = "Finish the active edit or read-only operation before switching views.";
+        Check(Error(() => Call("Plan"), guard) && Error(() => ById(1), guard), "transaction guard for both selectors");
         doc.IsModifiable = false;
         doc.IsReadOnly = true;
-        Check(Error(() => Call("Plan"), "read-only"), "read-only guard");
+        Check(Error(() => Call("Plan"), guard) && Error(() => ById(1), guard), "read-only guard for both selectors");
         doc.IsReadOnly = false;
-        Check(Error(() => Call("  "), "name"), "empty name");
+        void CheckInvalid(JObject parameters)
+        {
+            Check(ArgumentMessage(() => activate.Execute(parameters, "a"))?.Contains("exactly one") == true,
+                $"reject invalid activation parameters {parameters?.ToString(Newtonsoft.Json.Formatting.None) ?? "null"}");
+        }
+        CheckInvalid(null);
+        CheckInvalid(new JObject());
+        CheckInvalid(new JObject { ["name"] = "Plan", ["view_id"] = 1 });
+        CheckInvalid(new JObject { ["name"] = "Plan", ["view_id"] = null });
+        CheckInvalid(new JObject { ["name"] = null, ["view_id"] = 1 });
+        foreach (var value in new JToken[] { null, "", "  ", 1 })
+            CheckInvalid(new JObject { ["name"] = value });
+        foreach (var value in new JToken[] { null, 0, -1, "1", 1.0, true, JToken.Parse("9223372036854775808") })
+            CheckInvalid(new JObject { ["view_id"] = value });
+
         app.Withhold = true;
         Check(Error(() => Call("Plan"), "did not start"), "queued view request withdraws");
         app.Delayed.Execute(app);
         app.Withhold = false;
+    }
+
+    static string ArgumentMessage(Action action)
+    {
+        try { action(); }
+        catch (ArgumentException ex) { return ex.Message; }
+        return null;
     }
 
     static void CheckExport(UIApplication app, Document doc, View plan, View otherView)

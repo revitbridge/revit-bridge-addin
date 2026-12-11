@@ -2,6 +2,7 @@
 using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
 using revit_mcp_plugin.Configuration;
+using revit_mcp_plugin.Core.Documents;
 using revit_mcp_plugin.UI;
 using System;
 using System.Collections.Generic;
@@ -105,6 +106,7 @@ namespace revit_mcp_plugin.Core
 
         private static PushButton _button;
         private static ExternalEvent _event;
+        internal static DocumentWatcher Watcher { get; private set; }
         private static BitmapImage _off16, _off32, _on16, _on32;
 
         private static readonly object QueueLock = new object();
@@ -283,9 +285,23 @@ namespace revit_mcp_plugin.Core
             }
             finally
             {
+                if (!IsOn) StopDocumentWatcher();
                 RefreshRibbon();
             }
             return started;
+        }
+
+        // Only start/stop in API context. Reloading commands keeps the same watcher.
+        private static void StartDocumentWatcher(UIApplication uiApp)
+        {
+            StopDocumentWatcher();
+            Watcher = new DocumentWatcher(uiApp);
+        }
+
+        internal static void StopDocumentWatcher()
+        {
+            Watcher?.Dispose();
+            Watcher = null;
         }
 
         public static void TurnOff()
@@ -300,6 +316,7 @@ namespace revit_mcp_plugin.Core
             }
             finally
             {
+                StopDocumentWatcher();
                 RefreshRibbon();
             }
         }
@@ -311,6 +328,8 @@ namespace revit_mcp_plugin.Core
                 WebSocketService.Instance.Stop();
 
             SocketService service = SocketService.Instance;
+            if (service.IsRunning) return true;
+            StartDocumentWatcher(uiApp);
             service.Initialize(uiApp);
             service.Start();
             if (service.IsRunning)
@@ -328,6 +347,7 @@ namespace revit_mcp_plugin.Core
                 SocketService.Instance.Stop();
 
             WebSocketService service = WebSocketService.Instance;
+            if (service.IsRunning) return true;
 
             // 远程模式的配对提示照旧（从功能区开时是 TaskDialog）。
             // The remote-mode pairing prompts stay as they were (TaskDialogs from the ribbon).
@@ -368,6 +388,7 @@ namespace revit_mcp_plugin.Core
                 return false;
             }
 
+            StartDocumentWatcher(uiApp);
             service.Initialize(uiApp);
             service.Start(settings.WsUrl, settings.DeviceId);
             if (service.IsRunning)
@@ -600,6 +621,9 @@ namespace revit_mcp_plugin.Core
                 reloadTarget = _reloadRequested;
             }
 
+            // A panel unpair or a WebSocket revocation can stop the transport outside API
+            // context. Its state notification schedules this callback on the Revit thread.
+            if (!IsOn) StopDocumentWatcher();
             foreach (BridgeRequest request in work)
             {
                 try

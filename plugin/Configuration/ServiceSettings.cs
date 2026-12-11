@@ -25,7 +25,8 @@ namespace revit_mcp_plugin.Configuration
         private string _wsUrl = "";
         private string _deviceId = "";
         private string _token = "";
-        private bool _confirmEachRun = true;
+        private bool? _confirmEachRun;
+        private string _confirmEachRunSetBy;
         private bool _allowRemoteCodeExecution;
         private bool? _localTools;
         private bool _autoStart;
@@ -98,13 +99,28 @@ namespace revit_mcp_plugin.Configuration
 
         /// <summary>
         /// <para>即席代码逐次确认：带 confirm 的 send_code_to_revit 请求先在 Revit 弹
-        /// Yes/No 对话框。默认开。服务器不依赖此开关。</para>
+        /// Yes/No 对话框。默认本地关闭，远程开启。服务器不依赖此开关。</para>
         /// <para>Per-run confirmation for ad-hoc code: a send_code_to_revit request
-        /// that carries a "confirm" object shows a Yes/No TaskDialog first. Default
-        /// on. The server does not depend on this switch.</para>
+        /// that carries a "confirm" object shows a Yes/No TaskDialog first when enabled.
+        /// An absent setting follows the transport.</para>
         /// </summary>
         [JsonProperty("confirmEachRun")]
-        public bool ConfirmEachRun { get => _confirmEachRun; set { _confirmEachRun = value; Touch("confirmEachRun"); } }
+        public bool ConfirmEachRun
+        {
+            get => ShouldConfirmEachRun(string.Equals(Mode, "websocket", StringComparison.OrdinalIgnoreCase));
+            set { _confirmEachRun = value; Touch("confirmEachRun"); }
+        }
+
+        // Json.NET leaves an inherited default absent when another setting is saved.
+        public bool ShouldSerializeConfirmEachRun() => _confirmEachRun.HasValue;
+        public bool ShouldConfirmEachRun(bool remote) => _confirmEachRun ?? remote;
+
+        [JsonProperty("confirmEachRunSetBy", NullValueHandling = NullValueHandling.Ignore)]
+        public string ConfirmEachRunSetBy
+        {
+            get => _confirmEachRunSetBy;
+            set { _confirmEachRunSetBy = value; Touch("confirmEachRunSetBy"); }
+        }
 
         /// <summary>
         /// <para>是否允许远程下发的代码执行类高危方法（send_code_to_revit /
@@ -305,6 +321,7 @@ namespace revit_mcp_plugin.Configuration
                         case "deviceid": result.DeviceId = ReadAs<string>(value); break;
                         case "token": result.Token = ReadAs<string>(value); break;
                         case "confirmeachrun": result.ConfirmEachRun = ReadAs<bool>(value); break;
+                        case "confirmeachrunsetby": result.ConfirmEachRunSetBy = ReadAs<string>(value); break;
                         case "allowremotecodeexecution": result.AllowRemoteCodeExecution = ReadAs<bool>(value); break;
                         case "localtools": result.LocalTools = ReadAs<bool?>(value); break;
                         case "autostart": result.AutoStart = ReadAs<bool>(value); break;
@@ -320,6 +337,8 @@ namespace revit_mcp_plugin.Configuration
                     // not the mode's default.
                     if (string.Equals(property.Name, "localTools", StringComparison.OrdinalIgnoreCase))
                         result.LocalTools = false;
+                    if (string.Equals(property.Name, "confirmEachRun", StringComparison.OrdinalIgnoreCase))
+                        result.ConfirmEachRun = true;
                 }
             }
             return result;

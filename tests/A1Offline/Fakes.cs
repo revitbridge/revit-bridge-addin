@@ -61,13 +61,13 @@ namespace Autodesk.Revit.UI
         void Execute(UIApplication app);
         string GetName();
     }
-    public class VendorApp
+    public partial class VendorApp
     {
         public string VersionNumber => "2024";
         public string VersionBuild => "test";
         public string VersionName => "fake";
     }
-    public class UIApplication
+    public partial class UIApplication
     {
         public VendorApp Application = new();
         public UIDocument ActiveUIDocument;
@@ -96,7 +96,7 @@ namespace Autodesk.Revit.DB
 {
     public enum ViewType
     {
-        FloorPlan, DrawingSheet, Internal, ProjectBrowser, SystemBrowser, Undefined
+        FloorPlan, CeilingPlan, DrawingSheet, Internal, ProjectBrowser, SystemBrowser, Undefined
     }
     public enum BuiltInParameter
     {
@@ -125,19 +125,22 @@ namespace Autodesk.Revit.DB
     }
     public sealed class View : Element
     {
+        public Document Document;
         public string Name;
         public bool IsTemplate;
         public ViewType ViewType;
     }
     public class Document
     {
-        public bool IsModifiable, IsReadOnly;
-        public List<View> Views = new();
+        public string Title, PathName;
+        public virtual bool IsModifiable { get; set; }
+        public bool IsReadOnly;
+        public List<Element> Elements = new();
         public int ElementReads;
         public Element GetElement(ElementId id)
         {
             ElementReads++;
-            return Views.SingleOrDefault(v => v.Id == id);
+            return Elements.SingleOrDefault(e => e.Id == id);
         }
         public Action<ImageExportOptions> ExportImage;
     }
@@ -193,9 +196,13 @@ namespace Autodesk.Revit.DB
         private IEnumerable<Element> rows;
         public FilteredElementCollector(Document d)
         {
-            rows = d.Views;
+            rows = d.Elements;
         }
-        public FilteredElementCollector OfClass(Type t) => this;
+        public FilteredElementCollector OfClass(Type t)
+        {
+            rows = rows.Where(t.IsInstanceOfType);
+            return this;
+        }
         public FilteredElementCollector WherePasses(LogicalOrFilter f)
         {
             rows = rows.Cast<View>().Where(v => v.Name.Equals(f.Match, StringComparison.OrdinalIgnoreCase));

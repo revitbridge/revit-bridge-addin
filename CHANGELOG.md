@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.0 (2026-12-08)
+
+- Add `get_document_state`, `get_document_changes` and `features.document_changes`. Clients can track changes to the active document, including undo and redo, and detect when their cursor has fallen outside its 500-event history. Selection changes have a separate counter from Revit 2023 onward.
+- Synchronize with Central, Reload Latest (2021 onward), family load, linked-resource open, and Save As invalidate the affected document's baseline on success. New logs start above the watcher's previous sequences, including after document ID reuse. Unreadable changes produce a truncated entry and later events continue. Each change retains up to 50 transaction names of 240 UTF-16 code units each.
+- Device confirmation for marked ad-hoc code requests defaults to off over local TCP and on over remote WebSocket. Every local-to-local upgrade removes any unmarked `"confirmEachRun": true`, including hand edits, and prints how to enable it again. To keep a hand edit, add `"confirmEachRunSetBy": "user"` beside it. Changing the checkbox or passing `-ConfirmEachRun` or `-ConfirmEachRun:$false` marks the choice automatically. Remote installs keep their setting.
+- `activate_view_in_revit` now accepts a positive integer `view_id`. When a name matches several views, callers can use an ID from the existing error message to open the intended view. `get_bridge_capabilities` reports `features.activate_view_by_id` as true when the command is listed.
+
 ## 0.6.0 (2026-11-27)
 
 One ribbon button with a panel replaces the switch and Settings buttons, commits no longer stop at Revit's failure dialog, the add-in lists model items and reads the selection, activates and exports views for a host, and the local TCP service reads a request of any size up to 16 MB whole. Install over 0.5.0: the configuration only gains optional keys. In remote mode your own command sets and solidified tools stay off after the update until **Allow my tools** is ticked; a local install behaves as before. The changes of this release were checked in a real Revit 2026 only; the other years are built by the same code.

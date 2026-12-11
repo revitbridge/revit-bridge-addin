@@ -84,6 +84,12 @@
     fresh install. Unpairing in the Revit Bridge panel, or the server revoking
     the device, switches it off again.
 
+.PARAMETER ConfirmEachRun
+    Set the Revit confirmation dialog for marked ad-hoc code runs. Pass
+    -ConfirmEachRun to enable it or -ConfirmEachRun:$false to disable it.
+    An explicit choice survives upgrades. Without one, the default is off on
+    local TCP and on over remote WebSocket.
+
 .PARAMETER RevitVersion
     Revit year(s) to install for: one year (-RevitVersion 2026), several
     (-RevitVersion 2024,2026), or "installed": every Revit installed on this
@@ -113,7 +119,8 @@ param(
     [switch]$AllowRemoteCode,
     [string[]]$RevitVersion = @(),
     [string]$Repo = "revitbridge/revit-bridge-addin",
-    [string]$Tag = "latest"
+    [string]$Tag = "latest",
+    [switch]$ConfirmEachRun
 )
 
 # Everything below runs in a child scope. Run as "irm ... | iex" the script
@@ -761,7 +768,9 @@ param(
         $existingWsUrl = ""
         $existingToken = ""
         $existingDeviceId = ""
-        $existingConfirmEachRun = $true
+        $existingConfirmEachRun = $null
+        $confirmChosenByUser = $false
+        $legacyLocalConfirmation = $false
         $existingAllowRemoteCode = $false
         $existingPort = 18080
         $existingLogLevel = "Info"
@@ -783,8 +792,17 @@ param(
                     # A value that is not clearly false keeps the confirmation on; one that is
                     # not clearly true keeps remote code execution off.
                     $confirmValue = ConvertFrom-SettingFlag $previous.settings.confirmEachRun
-                    if ($confirmValue -is [bool]) { $existingConfirmEachRun = $confirmValue }
-                    elseif ($confirmValue -eq "unreadable") { Write-Warning "Ignored the previous confirmEachRun '$($previous.settings.confirmEachRun)' (not true or false); it stays on." }
+                    $confirmChosenByUser = $previous.settings.confirmEachRunSetBy -eq "user"
+                    if ($confirmValue -is [bool]) {
+                        $existingConfirmEachRun = $confirmValue
+                        # A registry without a mode uses TCP. Preserve unknown mode values conservatively.
+                        $wasLocal = $existingMode -eq "local" -or $null -eq $previous.settings.mode
+                        $legacyLocalConfirmation = $wasLocal -and $confirmValue -and -not $confirmChosenByUser
+                    }
+                    elseif ($null -ne $previous.settings.PSObject.Properties['confirmEachRun']) {
+                        $existingConfirmEachRun = $true
+                        Write-Warning "The previous confirmEachRun was unreadable; confirmation stays on."
+                    }
                     $remoteCodeValue = ConvertFrom-SettingFlag $previous.settings.allowRemoteCodeExecution
                     if ($remoteCodeValue -is [bool]) { $existingAllowRemoteCode = $remoteCodeValue }
                     elseif ($remoteCodeValue -eq "unreadable") { Write-Warning "Ignored the previous allowRemoteCodeExecution '$($previous.settings.allowRemoteCodeExecution)' (not true or false); it stays off." }
@@ -909,8 +927,22 @@ param(
             wsUrl = $wsUrl
             deviceId = $deviceId
             token = $effectiveToken
-            confirmEachRun = $existingConfirmEachRun
             allowRemoteCodeExecution = $effectiveAllowRemoteCode
+        }
+        $explicitConfirm = $installerBound.ContainsKey("ConfirmEachRun")
+        $migrateConfirm = $legacyLocalConfirmation -and $effectiveMode -eq "local" -and -not $explicitConfirm
+        if ($explicitConfirm) {
+            $settings | Add-Member -NotePropertyName confirmEachRun -NotePropertyValue ([bool]$ConfirmEachRun)
+            $confirmChosenByUser = $true
+        } elseif ($null -ne $existingConfirmEachRun -and -not $migrateConfirm) {
+            # Preserve an unreadable token as-is: the add-in asks, and a later
+            # upgrade cannot mistake a normalized true for the legacy default.
+            $keepConfirmValue = $existingConfirmEachRun
+            if ($confirmValue -isnot [bool]) { $keepConfirmValue = $previous.settings.confirmEachRun }
+            $settings | Add-Member -NotePropertyName confirmEachRun -NotePropertyValue $keepConfirmValue
+        }
+        if ($confirmChosenByUser) {
+            $settings | Add-Member -NotePropertyName confirmEachRunSetBy -NotePropertyValue "user"
         }
         foreach ($flag in $carriedFlags.Keys) {
             $settings | Add-Member -NotePropertyName $flag -NotePropertyValue $carriedFlags[$flag]
@@ -1051,7 +1083,15 @@ param(
             } else {
                 Write-Host "TCP endpoint:        127.0.0.1:$existingPort"
             }
-            Write-Host "Confirm each run:    $existingConfirmEachRun"
+            if ($migrateConfirm) {
+                Write-Host "Removed the old confirmEachRun=true setting. Local TCP confirmation is off. Re-enable with -ConfirmEachRun."
+            } elseif ($explicitConfirm) {
+                Write-Host "Confirm each run:    $([bool]$ConfirmEachRun) (set by user)"
+            } elseif ($null -ne $existingConfirmEachRun) {
+                Write-Host "Confirm each run:    $existingConfirmEachRun (kept from the previous install)"
+            } else {
+                Write-Host "Confirm each run:    follows the mode ($(if ($effectiveMode -eq 'remote') { 'on' } else { 'off' }))"
+            }
             Write-Host "Remote code allowed: $effectiveAllowRemoteCode"
             if ($carriedFlags.Contains("localTools")) {
                 Write-Host "Allow my tools:      $($carriedFlags['localTools']) (kept from the previous install)"

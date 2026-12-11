@@ -59,6 +59,7 @@ namespace revit_mcp_plugin.Core
 
         public Result OnShutdown(UIControlledApplication application)
         {
+            BridgeController.StopDocumentWatcher();
             try
             {
                 application.ControlledApplication.ApplicationInitialized -= OnApplicationInitialized;

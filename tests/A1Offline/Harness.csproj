@@ -5,12 +5,15 @@
     <UseWPF>true</UseWPF>
     <ImplicitUsings>enable</ImplicitUsings>
     <TestRepo Condition="'$(TestRepo)' == ''">$(MSBuildProjectDirectory)/../..</TestRepo>
-    <DefineConstants>$(DefineConstants);REVIT2023_OR_GREATER;REVIT2024_OR_GREATER</DefineConstants>
+    <RevitVersion>2024</RevitVersion>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Newtonsoft.Json" Version="13.0.3"/>
     <Compile Include="$(TestRepo)/commandset/Commands/Views/*.cs" />
     <Compile Include="$(TestRepo)/commandset/Commands/Bridge/*.cs" />
+    <Compile Include="$(TestRepo)/commandset/Commands/Documents/*.cs" />
+    <Compile Include="$(TestRepo)/plugin/Core/Documents/*.cs" />
+    <Compile Include="$(TestRepo)/commandset/Utils/ElementIdValue.cs" />
     <Compile Include="$(TestRepo)/commandset/Commands/AddinTest/ApiCallCommandBase.cs" />
     <Compile Include="$(TestRepo)/commandset/Commands/Access/GetSelectionStateCommand.cs" />
     <Compile Include="$(TestRepo)/commandset/Utils/ElementIdExtensions.cs" />

@@ -53,7 +53,7 @@ namespace revit_mcp_plugin.Core
         private CommandExecutor _commandExecutor;
         private string _authToken;
         private bool _tokenWarningLogged;
-        private bool _confirmEachRun = true;
+        private bool _confirmEachRun;
 
         public static SocketService Instance
         {
@@ -182,7 +182,7 @@ namespace revit_mcp_plugin.Core
             // 读取预共享鉴权 token（可选增强，缺失时向后兼容放行）
             // Read the pre-shared auth token (optional; missing token stays backward compatible).
             _authToken = settings?.Token;
-            _confirmEachRun = settings?.ConfirmEachRun ?? true;
+            _confirmEachRun = _runningSettings.ShouldConfirmEachRun(remote: false);
             _startRefusal = settings != null && settings.TokenUnreadable
                 ? "the 'token' in Commands\\commandRegistry.json is not text, so the local bridge would have no secret. " +
                   "Fix or remove 'token' in that file (or re-run the installer)."

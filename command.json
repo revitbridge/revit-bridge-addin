@@ -145,7 +145,7 @@
     },
     {
       "commandName": "activate_view_in_revit",
-      "description": "Activate an existing view by name",
+      "description": "Activate an existing view by unique name or view ID",
       "assemblyPath": "RevitMCPCommandSet.dll"
     },
     {
@@ -161,6 +161,16 @@
     {
       "commandName": "capture_view_in_revit",
       "description": "Save a PNG of the active view's rectangle, optionally zoomed to an element first",
+      "assemblyPath": "RevitMCPCommandSet.dll"
+    },
+    {
+      "commandName": "get_document_state",
+      "description": "Read the active document identity, view and change counters",
+      "assemblyPath": "RevitMCPCommandSet.dll"
+    },
+    {
+      "commandName": "get_document_changes",
+      "description": "Read retained document changes after since_seq",
       "assemblyPath": "RevitMCPCommandSet.dll"
     },
     {

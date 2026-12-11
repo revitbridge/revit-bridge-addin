@@ -356,7 +356,7 @@
       "assemblyPath": "RevitMCPCommandSet/{VERSION}/RevitMCPCommandSet.dll",
       "enabled": true,
       "supportedRevitVersions": [],
-      "description": "Activate an existing view by name",
+      "description": "Activate an existing view by unique name or view ID",
       "developer": {
         "name": "revitbridge",
         "email": "",
@@ -396,6 +396,32 @@
       "enabled": true,
       "supportedRevitVersions": [],
       "description": "Save a PNG of the active view's rectangle, optionally zoomed to an element first",
+      "developer": {
+        "name": "revitbridge",
+        "email": "",
+        "website": "",
+        "organization": "revitbridge"
+      }
+    },
+    {
+      "commandName": "get_document_state",
+      "assemblyPath": "RevitMCPCommandSet/{VERSION}/RevitMCPCommandSet.dll",
+      "enabled": true,
+      "supportedRevitVersions": [],
+      "description": "Read the active document identity, view and change counters",
+      "developer": {
+        "name": "revitbridge",
+        "email": "",
+        "website": "",
+        "organization": "revitbridge"
+      }
+    },
+    {
+      "commandName": "get_document_changes",
+      "assemblyPath": "RevitMCPCommandSet/{VERSION}/RevitMCPCommandSet.dll",
+      "enabled": true,
+      "supportedRevitVersions": [],
+      "description": "Read retained document changes after since_seq",
       "developer": {
         "name": "revitbridge",
         "email": "",
@@ -450,7 +476,6 @@
     "wsUrl": "",
     "deviceId": "",
     "token": "",
-    "confirmEachRun": true,
     "allowRemoteCodeExecution": false
   }
 }

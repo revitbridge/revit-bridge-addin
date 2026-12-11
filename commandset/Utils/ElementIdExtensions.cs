@@ -12,21 +12,13 @@ namespace RevitMCPCommandSet.Utils
         /// <summary>
         /// Gets the numeric value of an ElementId as a long, compatible with all Revit versions.
         /// </summary>
-#if REVIT2024_OR_GREATER
-        public static long GetValue(this ElementId id) => id.Value;
-#else
-        public static long GetValue(this ElementId id) => id.IntegerValue;
-#endif
+        public static long GetValue(this ElementId id) => ElementIdValue.Read(id);
 
         /// <summary>
         /// Gets the numeric value of an ElementId as an int, compatible with all Revit versions.
         /// Use this when you need an int (e.g., for serialization to existing schemas).
         /// </summary>
-#if REVIT2024_OR_GREATER
-        public static int GetIntValue(this ElementId id) => (int)id.Value;
-#else
-        public static int GetIntValue(this ElementId id) => id.IntegerValue;
-#endif
+        public static int GetIntValue(this ElementId id) => (int)ElementIdValue.Read(id);
     }
 
     /// <summary>
