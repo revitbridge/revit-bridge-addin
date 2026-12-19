@@ -28,7 +28,7 @@ namespace RevitMCPCommandSet.Commands.ExecuteDynamicCode
         /// <para>Wrapper version: bump when the wrapper text, the reference whitelist or the
         /// symbol blacklist changes (it is part of the fingerprint).</para>
         /// </summary>
-        public const int WrapperVersion = 1;
+        public const int WrapperVersion = 2;
 
         /// <summary>At most this many diagnostics are returned; the rest are counted in Truncated.</summary>
         public const int MaxDiagnostics = 50;
@@ -54,6 +54,9 @@ namespace RevitMCPCommandSet.Commands.ExecuteDynamicCode
             "using System.Linq;",
             "using Autodesk.Revit.DB;",
             "using Autodesk.Revit.UI;",
+            "using Autodesk.Revit.DB.Structure;",
+            "using Autodesk.Revit.DB.Architecture;",
+            "using Autodesk.Revit.ApplicationServices;",
             "using System.Collections.Generic;",
             "",
             "namespace AIGeneratedCode",

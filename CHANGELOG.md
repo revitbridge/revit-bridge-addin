@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.1 (2026-12-18)
+
+- The snippet wrapper now imports `Autodesk.Revit.DB.Structure`, `Autodesk.Revit.DB.Architecture` and `Autodesk.Revit.ApplicationServices`, so code can use `StructuralType`, `Room` and `Application` directly. Code that already qualifies these names is unaffected.
+
 ## 0.7.0 (2026-12-08)
 
 - Add `get_document_state`, `get_document_changes` and `features.document_changes`. Clients can track changes to the active document, including undo and redo, and detect when their cursor has fallen outside its 500-event history. Selection changes have a separate counter from Revit 2023 onward.
